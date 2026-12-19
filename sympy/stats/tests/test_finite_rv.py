@@ -339,6 +339,21 @@ def test_binomial_symbolic_moments():
     assert E(Y**3).subs(values).doit() == Rational(135, 4)
 
 
+def test_binomial_repeated_payoffs():
+    X = Binomial('X', 3, S.Half, 5, 5)
+    assert density(X).dict == {15: 1}
+    assert E(X) == 15
+    assert variance(X) == 0
+
+    n = Symbol('n', integer=True, nonnegative=True)
+    p, a = symbols('p a')
+    Y = Binomial('Y', n, p, a, a)
+    Z = Binomial('Z', 3, p, a, a)
+    assert density(Z).dict == {3*a: 1}
+    assert E(Y).subs(n, 3).expand() == E(Z)
+    assert variance(Y).subs(n, 3) == variance(Z) == 0
+
+
 def test_beta_binomial():
     # verify parameters
     raises(ValueError, lambda: BetaBinomial('b', .2, 1, 2))

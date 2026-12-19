@@ -451,8 +451,13 @@ class BinomialDistribution(SingleFiniteDistribution):
     def dict(self):
         if self.is_symbolic:
             return Density(self)
-        return {self._value_at(k): self.pmf(k)
-                    for k in range(0, self.n + 1)}
+        if self.succ == self.fail:
+            return {self.n*self.succ: S.One}
+        masses = {}
+        for k in range(self.n + 1):
+            value = self._value_at(k)
+            masses[value] = masses.get(value, S.Zero) + self.pmf(k)
+        return masses
 
 
 def Binomial(name, n, p, succ=1, fail=0):
