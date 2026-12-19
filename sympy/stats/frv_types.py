@@ -19,6 +19,7 @@ from __future__ import annotations
 
 
 from sympy.core.cache import cacheit
+from sympy.core.expr import Expr
 from sympy.core.function import Lambda
 from sympy.core.numbers import (Integer, Rational)
 from sympy.core.relational import (Eq, Ge, Gt, Le, Lt)
@@ -426,12 +427,31 @@ class BinomialDistribution(SingleFiniteDistribution):
         cond = Ge(x, 0) & Le(x, n) & Contains(x, S.Integers)
         return Piecewise((binomial(n, x) * p**x * (1 - p)**(n - x), cond), (S.Zero, True))
 
+    def _value_at(self, k):
+        return k*self.succ + (self.n - k)*self.fail
+
+    def _eval_expectation(self, expr, var):
+        if not isinstance(expr, Expr) or not expr.is_commutative:
+            return None
+        coeff, term = expr.as_independent(var, as_Add=False)
+        mean = self.n*(self.p*self.succ + (1 - self.p)*self.fail)
+        if term == var:
+            return coeff*mean
+        # E[(a*X + b)**2] = (a*E[X] + b)**2 + a**2*Var(X).
+        if term.is_Pow and term.exp == 2:
+            b, linear = term.base.as_independent(var, as_Add=True)
+            a, rest = linear.as_independent(var, as_Add=False)
+            if rest == var:
+                variance = self.n*self.p*(1 - self.p)*(self.succ - self.fail)**2
+                return coeff*((a*mean + b)**2 + a**2*variance)
+        return None
+
     @property  # type: ignore
     @cacheit
     def dict(self):
         if self.is_symbolic:
             return Density(self)
-        return {k*self.succ + (self.n-k)*self.fail: self.pmf(k)
+        return {self._value_at(k): self.pmf(k)
                     for k in range(0, self.n + 1)}
 
 

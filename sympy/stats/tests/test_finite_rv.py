@@ -318,6 +318,27 @@ def test_binomial_symbolic():
         Sum(Piecewise((k*p**k*(1 - p)**(-k + n)*binomial(n, k), (k >= 0)
         & (k <= n) & (k > 2)), (0, True)), (k, 0, n)))
 
+
+def test_binomial_symbolic_moments():
+    n = Symbol('n', integer=True, nonnegative=True)
+    p = Symbol('p', positive=True)
+    X = Binomial('X', n, p)
+    assert E(X) == n*p
+    assert E(4*X + 3) == 4*n*p + 3
+    assert (E(X**2) - n*p*(1 + (n - 1)*p)).expand() == 0
+    assert variance(X) == n*p*(1 - p)
+    assert variance(2*X + 1) == 4*n*p*(1 - p)
+    assert E(X, evaluate=False).rewrite(Sum).has(Sum)
+
+    a, b = symbols('a b')
+    Y = Binomial('Y', n, p, succ=a, fail=b)
+    assert E(Y) == n*(p*a + (1 - p)*b)
+    assert variance(Y) == n*p*(1 - p)*(a - b)**2
+    values = {n: 3, p: S.Half, a: 2, b: -1}
+    assert E(Y, evaluate=False).rewrite(Sum).subs(values).doit() == Rational(3, 2)
+    assert E(Y**3).subs(values).doit() == Rational(135, 4)
+
+
 def test_beta_binomial():
     # verify parameters
     raises(ValueError, lambda: BetaBinomial('b', .2, 1, 2))

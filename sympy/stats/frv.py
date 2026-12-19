@@ -207,6 +207,12 @@ class SingleFiniteDistribution(Distribution, NamedArgsMixin):
             return Density(self)
         return {k: self.pmf(k) for k in self.set}
 
+    def _value_at(self, k):
+        return k
+
+    def _eval_expectation(self, expr, var):
+        return None
+
     def pmf(self, *args): # to be overridden by specific distribution
         raise NotImplementedError()
 
@@ -444,11 +450,16 @@ class SingleFinitePSpace(SinglePSpace, FinitePSpace):
     def compute_expectation(self, expr, rvs=None, **kwargs):
         if self._is_symbolic:
             rv = random_symbols(expr)[0]
+            if kwargs.get('evaluate', True):
+                result = self.distribution._eval_expectation(expr, rv)
+                if result is not None:
+                    return result
             k = Dummy('k', integer=True)
-            expr = expr.subs(rv, k)
+            value = self.distribution._value_at(k)
+            expr = expr.subs(rv, value)
             cond = True if not isinstance(expr, (Relational, Logic)) \
                     else expr
-            func = self.pmf(k) * k if cond != True else self.pmf(k) * expr
+            func = self.pmf(k) * value if cond != True else self.pmf(k) * expr
             return Sum(Piecewise((func, cond), (S.Zero, True)),
                 (k, self.distribution.low, self.distribution.high)).doit()
 
