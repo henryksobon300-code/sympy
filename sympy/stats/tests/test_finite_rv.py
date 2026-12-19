@@ -354,6 +354,22 @@ def test_binomial_repeated_payoffs():
     assert variance(Y).subs(n, 3) == variance(Z) == 0
 
 
+def test_binomial_repeated_payoff_pmf():
+    X = Binomial('X', 3, S.Half, 5, 5)
+    assert density(X)(15) == 1
+    assert density(X)(0) == 0
+    assert density(X).pmf(15) == density(X).dict[15]
+
+    n = Symbol('n', integer=True, nonnegative=True)
+    a, y = symbols('a y')
+    Y = Binomial('Y', n, S.Half, a, a)
+    assert density(Y)(n*a) == 1
+    assert density(Y)(n*a + 1) == 0
+    assert density(Y)(y).subs({n: 3, a: -2, y: -6}) == 1
+    raw = E(Y, evaluate=False).rewrite(Sum)
+    assert raw.subs({n: 3, a: 5}).doit() == 15
+
+
 def test_beta_binomial():
     # verify parameters
     raises(ValueError, lambda: BetaBinomial('b', .2, 1, 2))

@@ -210,6 +210,9 @@ class SingleFiniteDistribution(Distribution, NamedArgsMixin):
     def _value_at(self, k):
         return k
 
+    def _mass_at(self, k):
+        return self.pmf(k)
+
     def _eval_expectation(self, expr, var):
         return None
 
@@ -433,7 +436,7 @@ class SingleFinitePSpace(SinglePSpace, FinitePSpace):
             cond = True if not isinstance(expr, (Relational, Logic)) \
                      else expr.subs(rv, k)
             return Lambda(k,
-            Piecewise((self.pmf(k), And(k >= self.args[1].low,
+            Piecewise((self.distribution._mass_at(k), And(k >= self.args[1].low,
             k <= self.args[1].high, cond)), (S.Zero, True)))
         expr = rv_subs(expr, self.values)
         return FinitePSpace(self.domain, self.distribution).compute_density(expr)
@@ -459,7 +462,8 @@ class SingleFinitePSpace(SinglePSpace, FinitePSpace):
             expr = expr.subs(rv, value)
             cond = True if not isinstance(expr, (Relational, Logic)) \
                     else expr
-            func = self.pmf(k) * value if cond != True else self.pmf(k) * expr
+            mass = self.distribution._mass_at(k)
+            func = mass * value if cond != True else mass * expr
             return Sum(Piecewise((func, cond), (S.Zero, True)),
                 (k, self.distribution.low, self.distribution.high)).doit()
 

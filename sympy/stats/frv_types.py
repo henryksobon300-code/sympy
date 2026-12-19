@@ -419,11 +419,17 @@ class BinomialDistribution(SingleFiniteDistribution):
         return set(self.dict.keys())
 
     def pmf(self, x):
-        n, p = self.n, self.p
         x = sympify(x)
+        if self.succ == self.fail and isinstance(x, Expr) and x.is_commutative:
+            return Piecewise((S.One, Eq(x, self.n*self.succ)), (S.Zero, True))
         if not (x.is_number or x.is_Symbol or is_random(x)):
             raise ValueError("'x' expected as an argument of type 'number', 'Symbol', or "
                         "'RandomSymbol' not %s" % (type(x)))
+        return self._mass_at(x)
+
+    def _mass_at(self, x):
+        # The index counts successes, even if all trials pay the same amount.
+        n, p = self.n, self.p
         cond = Ge(x, 0) & Le(x, n) & Contains(x, S.Integers)
         return Piecewise((binomial(n, x) * p**x * (1 - p)**(n - x), cond), (S.Zero, True))
 
@@ -456,7 +462,7 @@ class BinomialDistribution(SingleFiniteDistribution):
         masses = {}
         for k in range(self.n + 1):
             value = self._value_at(k)
-            masses[value] = masses.get(value, S.Zero) + self.pmf(k)
+            masses[value] = masses.get(value, S.Zero) + self._mass_at(k)
         return masses
 
 
