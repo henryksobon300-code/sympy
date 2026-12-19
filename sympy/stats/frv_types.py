@@ -420,12 +420,21 @@ class BinomialDistribution(SingleFiniteDistribution):
 
     def pmf(self, x):
         x = sympify(x)
-        if self.succ == self.fail and isinstance(x, Expr) and x.is_commutative:
+        if not (isinstance(x, Expr) and x.is_commutative):
+            raise ValueError("Expected a commutative expression")
+        if self.succ == 1 and self.fail == 0:
+            return self._mass_at(x)
+        delta = self.succ - self.fail
+        if delta.is_zero is True:
             return Piecewise((S.One, Eq(x, self.n*self.succ)), (S.Zero, True))
-        if not (x.is_number or x.is_Symbol or is_random(x)):
-            raise ValueError("'x' expected as an argument of type 'number', 'Symbol', or "
-                        "'RandomSymbol' not %s" % (type(x)))
-        return self._mass_at(x)
+        if delta.is_zero is False:
+            return self._mass_at((x - self.n*self.fail)/delta)
+        # Equal payouts can become apparent only after substitution.
+        from sympy.concrete.summations import Sum
+        k = Dummy('k', integer=True)
+        term = Piecewise((self._mass_at(k), Eq(x, self._value_at(k))),
+                         (S.Zero, True))
+        return Sum(term, (k, 0, self.n))
 
     def _mass_at(self, x):
         # The index counts successes, even if all trials pay the same amount.

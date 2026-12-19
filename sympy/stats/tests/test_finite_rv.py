@@ -370,6 +370,19 @@ def test_binomial_repeated_payoff_pmf():
     assert raw.subs({n: 3, a: 5}).doit() == 15
 
 
+def test_binomial_distinct_payoff_pmf():
+    X = Binomial('X', 3, S.Half, 2, -1)
+    assert density(X)(6) == S.One/8
+    assert density(X)(1) == 0
+    Y = Binomial('Y', 3, S.Half, -1, 2)
+    assert density(Y)(-3) == S.One/8
+    a, b = symbols('a b', real=True)
+    Z = Binomial('Z', 3, S.Half, a, b)
+    at = density(Z)(6)
+    assert at.subs({a: 2, b: -1}).doit() == S.One/8
+    assert at.subs({a: 2, b: 2}).doit() == 1
+
+
 def test_beta_binomial():
     # verify parameters
     raises(ValueError, lambda: BetaBinomial('b', .2, 1, 2))
