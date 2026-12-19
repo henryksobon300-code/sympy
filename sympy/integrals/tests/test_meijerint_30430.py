@@ -45,3 +45,28 @@ def test_forced_meijer_sin_abs_complete():
     answer=s.integrate(f,(x,-1,1),meijerg=True)
     assert not answer.has(s.Integral)
     assert s.simplify(answer)==0
+
+
+def test_abs_reversed_limits():
+    x = s.Symbol('x')
+    f = x*s.sqrt(s.Abs(x))
+    for a, b, expected in [
+        (0, -1, s.Rational(2, 5)),
+        (-1, -2, (8*s.sqrt(2) - 2)/5),
+        (2, -1, (2 - 8*s.sqrt(2))/5),
+    ]:
+        assert s.integrate(f, (x, a, b), meijerg=True) == expected
+        assert s.integrate(f, (x, b, a), meijerg=True) == -expected
+    assert s.integrate(f, (x, 0, -1), meijerg=True,
+                       conds='separate') == (s.Rational(2, 5), s.true)
+
+
+def test_shifted_radical_variable_offset():
+    from sympy.integrals.meijerint import meijerint_indefinite
+
+    x = s.Symbol('x', real=True)
+    for c in (x**4 + 1, s.exp(x)):
+        f = 1/s.sqrt((x - s.I)**2 - c)
+        primitive = meijerint_indefinite(f, x)
+        if primitive is not None:
+            assert s.simplify(primitive.diff(x) - f) == 0

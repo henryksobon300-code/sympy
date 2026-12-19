@@ -1693,7 +1693,7 @@ def meijerint_indefinite(f, x):
             c = term - quadratic
             z = x-u
             beta = im(z)
-            if (not z.has(x) and c.is_positive is True and
+            if (not z.has(x) and not c.has(x) and c.is_positive is True and
                     beta.is_real is True and beta.is_zero is False):
                 alpha = re(z)
                 root = sqrt(beta**2+c)
