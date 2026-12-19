@@ -1886,6 +1886,11 @@ def _retry_system(exprs, symbols, dens, **flags):
             c, f = term.as_coeff_Mul()
             if f.is_Function and not (e - term).has(f):
                 value = (term - e)/c
+                # For real t, exp(t) >= 1 + t. A strict violation
+                # proves inconsistency even for an undecided residual.
+                if f.func is exp and f.args[0].is_real:
+                    if (1 + f.args[0] - value).is_positive:
+                        return False, []
                 if any(q.subs(f, value).is_zero is False
                        for q in residues if q != e):
                     return False, []

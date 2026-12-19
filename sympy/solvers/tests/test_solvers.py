@@ -2866,3 +2866,15 @@ def test_retry_constraints():
     fixed = pair + [x, z - root]
     assert solve(fixed + [x/(x + z - root)], (x, z), dict=True) == []
     assert solve(fixed + [x/(x + z)], (x, z), dict=True) == [{x: 0, z: root}]
+
+
+def test_retry_real_exponential_bound():
+    x, a, b = symbols('x a b', real=True)
+    # The last equation forces x = b. Neither exp(b) = b nor
+    # exp(b) = b + 1/2 can hold for a real parameter b.
+    for offset in (S.Zero, S.Half):
+        eqs = [exp(x) - b - offset, exp(2*x) - a, (x - b)*exp(x)]
+        assert solve(eqs, x, dict=True) == []
+        assert solve(eqs[::-1], x, dict=True) == []
+    assert solve([exp(x) - 1, exp(2*x) - 1, x*exp(x)],
+                 x, dict=True) == [{x: 0}]
