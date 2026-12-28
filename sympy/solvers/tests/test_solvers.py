@@ -2829,3 +2829,39 @@ def test_issue_23603():
     assert solve(g(2*x + 1) - 3, x) == [f(3)/2 - S.Half]
     assert checksol(g(x) - 1, x, f(1)) is None
     assert checksol(g(x) - 1, x, f(1), numerical=False) is None
+
+
+def test_issue_12414_partial_piecewise():
+    f = Piecewise((y**2 - x + 1, x > 0), (S.NaN, True))
+    assert solve((f, y - x/2)) == [{x: 2, y: 1}]
+
+    u, v = symbols('u v', real=True)
+    for expr, expected in [(v - sqrt(2), sqrt(2)), (exp(v) - E, 1),
+                           (1/u - S.Half, 1)]:
+        f = Piecewise((expr, u > 0), (S.NaN, True))
+        assert solve([f, v - u/2], (u, v)) == [(2*expected, expected)]
+
+    f = Piecewise((v + 1, u > 0), (S.NaN, True))
+    assert solve([f, v - u/2], (u, v)) == []
+
+
+def test_issue_12414_nonzero_piecewise_branch():
+    u, v = symbols('u v', real=True)
+    for sign in [-1, 1]:
+        f = Piecewise((v - 1, sign*u > 0), (v**2 + exp(v) + 1, v > 0),
+                      (S.NaN, True))
+        assert solve([u**2 - 1, f], (u, v)) == [(sign, 1)]
+        f = Piecewise((v**2 + exp(v) + 1, sign*u < 0), (v - 1, v > 0),
+                      (S.NaN, True))
+        assert solve([u**2 - 1, f], (u, v)) == [(sign, 1)]
+
+
+def test_issue_12414_unresolved_piecewise_branch():
+    u, v = symbols('u v', real=True)
+    for sign in [-1, 1]:
+        f = Piecewise((v - 1, sign*u > 0), (v**2 + exp(v) - 3, v > 0),
+                      (S.NaN, True))
+        raises(NotImplementedError, lambda: solve([u**2 - 1, f], (u, v)))
+        f = Piecewise((v**2 + exp(v) - 3, sign*u < 0), (v - 1, v > 0),
+                      (S.NaN, True))
+        raises(NotImplementedError, lambda: solve([u**2 - 1, f], (u, v)))

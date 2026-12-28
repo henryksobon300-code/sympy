@@ -1983,6 +1983,14 @@ def _solve_system(exprs, symbols, **flags):
                 # equation, otherwise we just accept it
                 if check and r:
                     b = checksol(u, u, eq2, minimal=True)
+                    # An undefined Piecewise branch does not rule out a
+                    # zero in another branch while unknowns remain.
+                    if (b is False and eq2.is_Piecewise and _ok_syms(eq2)
+                            and any(isinstance(v, Expr) and v not in _illegal
+                                    and v.is_zero is not False for v, _ in eq2.args)):
+                        b = None
+                    elif b is None and eq.is_Piecewise and eq2.is_zero is False:
+                        b = False
                     if b is not None:
                         # this solution is sufficient to know whether
                         # it is valid or not so we either accept or
@@ -2031,7 +2039,9 @@ def _solve_system(exprs, symbols, **flags):
                             newresult.append(rnew)
                     hit = True
                     got_s.add(s)
-                if not hit:
+                # Substitution can reduce a Piecewise to a single expression.
+                # A solution for a different branch does not settle this one.
+                if not hit or (eq.is_Piecewise and not got_s):
                     raise NotImplementedError('could not solve %s' % eq2)
             else:
                 result = newresult
