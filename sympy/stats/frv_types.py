@@ -18,6 +18,7 @@ RobustSoliton
 from __future__ import annotations
 
 
+from sympy.concrete.summations import Sum
 from sympy.core.cache import cacheit
 from sympy.core.expr import Expr
 from sympy.core.function import Lambda
@@ -32,7 +33,7 @@ from sympy.functions.elementary.piecewise import Piecewise
 from sympy.logic.boolalg import Or
 from sympy.sets.contains import Contains
 from sympy.sets.fancysets import Range
-from sympy.sets.sets import (Intersection, Interval)
+from sympy.sets.sets import (FiniteSet, Intersection, Interval, imageset)
 from sympy.functions.special.beta_functions import beta as beta_fn
 from sympy.stats.frv import (SingleFiniteDistribution,
                              SingleFinitePSpace)
@@ -415,7 +416,13 @@ class BinomialDistribution(SingleFiniteDistribution):
     @property
     def set(self):
         if self.is_symbolic:
-            return Intersection(S.Naturals0, Interval(0, self.n))
+            indices = Intersection(S.Naturals0, Interval(0, self.n))
+            if self.succ == 1 and self.fail == 0:
+                return indices
+            if self.succ == self.fail:
+                return FiniteSet(self.n*self.succ)
+            k = Dummy('k', integer=True)
+            return imageset(Lambda(k, self._value_at(k)), indices)
         return set(self.dict.keys())
 
     def pmf(self, x):
@@ -430,7 +437,6 @@ class BinomialDistribution(SingleFiniteDistribution):
         if delta.is_zero is False:
             return self._mass_at((x - self.n*self.fail)/delta)
         # Equal payouts can become apparent only after substitution.
-        from sympy.concrete.summations import Sum
         k = Dummy('k', integer=True)
         term = Piecewise((self._mass_at(k), Eq(x, self._value_at(k))),
                          (S.Zero, True))

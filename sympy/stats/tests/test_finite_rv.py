@@ -361,7 +361,9 @@ def test_binomial_repeated_payoff_pmf():
     assert density(X).pmf(15) == density(X).dict[15]
 
     n = Symbol('n', integer=True, nonnegative=True)
-    a, y = symbols('a y')
+    # Payouts and queries are finite real values. In the current SymPy
+    # Eq need not cancel a potentially infinite unconstrained symbol.
+    a, y = symbols('a y', real=True)
     Y = Binomial('Y', n, S.Half, a, a)
     assert density(Y)(n*a) == 1
     assert density(Y)(n*a + 1) == 0
@@ -381,6 +383,32 @@ def test_binomial_distinct_payoff_pmf():
     at = density(Z)(6)
     assert at.subs({a: 2, b: -1}).doit() == S.One/8
     assert at.subs({a: 2, b: 2}).doit() == 1
+
+
+def test_binomial_symbolic_payoff_support():
+    n = Symbol('n', integer=True, nonnegative=True)
+    a = Symbol('a', real=True)
+    X = Binomial('X', n, S.Half, 2, -1)
+    support = density(X).set.subs(n, 3).doit()
+    assert set(support) == {-3, 0, 3, 6}
+    Y = Binomial('Y', n, S.Half, a, a)
+    assert density(Y).set == FiniteSet(n*a)
+
+
+def test_binomial_symbolic_payoff_transforms():
+    n = Symbol('n', integer=True, nonnegative=True)
+    t = Symbol('t', real=True)
+    for a, b in ((2, -1), (-1, 2), (5, 5)):
+        X = Binomial('X', n, S.Half, a, b)
+        Y = Binomial('Y', 3, S.Half, a, b)
+        for z in (-4, 0, 3, 6, 16):
+            assert cdf(X)(z).subs(n, 3).doit() == sum(
+                mass for value, mass in density(Y).dict.items() if value <= z)
+            assert density(X + 1)(z).subs(n, 3).doit() == (
+                density(Y + 1).get(z, S.Zero))
+        for transform in (characteristic_function, moment_generating_function):
+            assert simplify(transform(X)(t).subs(n, 3).doit()
+                            - transform(Y)(t)) == 0
 
 
 def test_beta_binomial():

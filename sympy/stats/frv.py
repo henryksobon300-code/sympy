@@ -404,9 +404,15 @@ class SingleFinitePSpace(SinglePSpace, FinitePSpace):
     @cacheit
     def compute_characteristic_function(self, expr):
         if self._is_symbolic:
-            d = self.compute_density(expr)
             t = Dummy('t', real=True)
             ki = Dummy('ki')
+            value = self.distribution._value_at(ki)
+            if value != ki:
+                rv = random_symbols(expr)[0]
+                arg = expr.subs(rv, value)
+                return Lambda(t, Sum(self.distribution._mass_at(ki)*exp(I*arg*t),
+                    (ki, self.distribution.low, self.distribution.high)))
+            d = self.compute_density(expr)
             return Lambda(t, Sum(d(ki)*exp(I*ki*t), (ki, self.args[1].low, self.args[1].high)))
         expr = rv_subs(expr, self.values)
         return FinitePSpace(self.domain, self.distribution).compute_characteristic_function(expr)
@@ -414,9 +420,15 @@ class SingleFinitePSpace(SinglePSpace, FinitePSpace):
     @cacheit
     def compute_moment_generating_function(self, expr):
         if self._is_symbolic:
-            d = self.compute_density(expr)
             t = Dummy('t', real=True)
             ki = Dummy('ki')
+            value = self.distribution._value_at(ki)
+            if value != ki:
+                rv = random_symbols(expr)[0]
+                arg = expr.subs(rv, value)
+                return Lambda(t, Sum(self.distribution._mass_at(ki)*exp(arg*t),
+                    (ki, self.distribution.low, self.distribution.high)))
+            d = self.compute_density(expr)
             return Lambda(t, Sum(d(ki)*exp(ki*t), (ki, self.args[1].low, self.args[1].high)))
         expr = rv_subs(expr, self.values)
         return FinitePSpace(self.domain, self.distribution).compute_moment_generating_function(expr)
@@ -433,6 +445,13 @@ class SingleFinitePSpace(SinglePSpace, FinitePSpace):
         if self._is_symbolic:
             rv = list(random_symbols(expr))[0]
             k = Dummy('k', integer=True)
+            value = self.distribution._value_at(k)
+            if value != k:
+                q = Dummy('q')
+                term = Piecewise((self.distribution._mass_at(k),
+                                  Eq(q, expr.subs(rv, value))), (S.Zero, True))
+                return Lambda(q, Sum(term, (k, self.distribution.low,
+                                             self.distribution.high)))
             cond = True if not isinstance(expr, (Relational, Logic)) \
                      else expr.subs(rv, k)
             return Lambda(k,
@@ -443,9 +462,16 @@ class SingleFinitePSpace(SinglePSpace, FinitePSpace):
 
     def compute_cdf(self, expr):
         if self._is_symbolic:
-            d = self.compute_density(expr)
             k = Dummy('k')
             ki = Dummy('ki')
+            value = self.distribution._value_at(ki)
+            if value != ki:
+                rv = random_symbols(expr)[0]
+                term = Piecewise((self.distribution._mass_at(ki),
+                                  expr.subs(rv, value) <= k), (S.Zero, True))
+                return Lambda(k, Sum(term, (ki, self.distribution.low,
+                                             self.distribution.high)))
+            d = self.compute_density(expr)
             return Lambda(k, Sum(d(ki), (ki, self.args[1].low, k)))
         expr = rv_subs(expr, self.values)
         return FinitePSpace(self.domain, self.distribution).compute_cdf(expr)
