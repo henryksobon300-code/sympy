@@ -2,20 +2,23 @@ from __future__ import annotations
 
 from collections import defaultdict
 from functools import reduce
-from itertools import permutations
+from itertools import permutations, product
+from math import comb
 
 from sympy.core.add import Add
 from sympy.core.basic import Basic
+from sympy.core.containers import Tuple
+from sympy.core.function import AppliedUndef, Derivative, expand_multinomial
 from sympy.core.mul import Mul
 from sympy.core.symbol import Wild, Dummy, Symbol
 from sympy.core.basic import sympify
-from sympy.core.numbers import Rational, pi, I
+from sympy.core.numbers import Rational, pi, I, Float
 from sympy.core.relational import Eq, Ne
 from sympy.core.singleton import S
 from sympy.core.sorting import ordered
-from sympy.core.traversal import iterfreeargs
+from sympy.core.traversal import iterfreeargs, preorder_traversal
 
-from sympy.functions import exp, sin, cos, tan, cot, asin, atan
+from sympy.functions import exp, sin, cos, tan, cot, asin, atan, acos
 from sympy.functions import log, sinh, cosh, tanh, coth, asinh
 from sympy.functions import sqrt, erf, erfi, li, Ei
 from sympy.functions import besselj, bessely, besseli, besselk
@@ -319,6 +322,145 @@ def _prune_generators(F, denom, numers, inactive):
         inactive = inactive | remove
 
 
+def _small_denominator(base, limit):
+    """Normalize a bounded sum of powers, e.g. 1 + (a*x + b)**2."""
+    terms = []
+    remaining = limit
+    for term in base.args:
+        if (term.is_Pow and term.base.is_Add and term.exp.is_Integer
+                and 1 < term.exp <= limit):
+            n = len(term.base.args)
+            degree = int(term.exp)
+            remaining -= comb(n + degree - 1, degree)
+            if remaining < 0:
+                return None
+            term = expand_multinomial(term, deep=False)
+        else:
+            remaining -= 1
+            if remaining < 0:
+                return None
+        terms.append(term)
+    return Add(*terms)
+
+
+def _product_terms(expr, limit=32):
+    """Distribute top-level products with a bounded denominator normalization."""
+    terms = []
+    for term in Add.make_args(expr):
+        factors = []
+        count = 1
+        for factor in Mul.make_args(term):
+            # Expansion may move a rational scale inside an additive
+            # denominator. Extract only constant content and common
+            # exponential factors, which never vanish at finite inputs.
+            if factor.is_Pow and factor.exp == -1 and factor.base.is_Add:
+                base = _small_denominator(factor.base, limit)
+                if base is None or not base.is_Add:
+                    return None
+                common = set.intersection(*(
+                    {a for a in Mul.make_args(b) if isinstance(a, exp)}
+                    for b in base.args))
+                unit = Mul(*common)
+                if common:
+                    base = Add(*(b/unit for b in base.args))
+                    if not base.is_Add:
+                        return None
+                content, primitive = base.primitive()
+                factor = (1/content)/unit/primitive
+            group = Add.make_args(factor)
+            count *= len(group)
+            if len(terms) + count > limit:
+                return None
+            factors.append(group)
+        terms.extend(Mul(*row) for row in product(*factors))
+    return Add(*terms)
+
+
+def _reverse_product(f, x):
+    """Look for whole derivatives, accepting only exact disjoint matches.
+
+    A differentiated product can retain its own shape (exponential
+    factors), lose one x (powers or logarithms), or acquire a Derivative.
+    Reverse those changes on individual terms. Require each derivative
+    to cover at least two terms with a common rational scale. Never call
+    integrate recursively and never return a partial match.
+    """
+    if not (f.is_Add and f.is_commutative and x.is_Symbol):
+        return None
+    if len(f.args) > 32 or not f.has(exp, log, Derivative):
+        return None
+    # The work limits apply only to this optional fast path.
+    for i, node in enumerate(preorder_traversal(f)):
+        if i >= 512 or isinstance(node, Float) or node in (
+                S.NaN, S.Infinity, S.NegativeInfinity, S.ComplexInfinity):
+            return None
+        if node.is_Function and not isinstance(
+                node, (exp, log, sin, cos, atan, asin, acos, AppliedUndef)):
+            return None
+        if not (node.is_Atom or node.is_Add or node.is_Mul or node.is_Pow
+                or node.is_Function or isinstance(node, (Derivative, Tuple))):
+            return None
+
+    expanded = _product_terms(f)
+    if expanded is None or not expanded.is_Add:
+        return None
+    residual = dict(expanded.as_coefficients_dict())
+    parts = []
+    seen = set()
+    for term in tuple(residual):
+        if term not in residual:
+            continue
+        factors = Mul.make_args(term)
+        choices = []
+        for d in factors:
+            if isinstance(d, Derivative) and d.variable_count == ((x, 1),):
+                choices.append(term.xreplace({d: d.expr}))
+        if term.has(exp, log):
+            choices.extend((term, x*term))
+        if 1/x in factors and f.has(log(x)):
+            choices.append(term*x*log(x))
+        for g in choices:
+            if g in seen:
+                continue
+            seen.add(g)
+            dg = _product_terms(g.diff(x))
+            if dg is None or not dg.is_Add:
+                continue
+            coeffs = dg.as_coefficients_dict()
+            if term not in coeffs or not coeffs.keys() <= residual.keys():
+                continue
+            scale = residual[term]/coeffs[term]
+            if (scale.is_Rational and
+                    all(residual[u] == scale*c for u, c in coeffs.items())):
+                parts.append(scale*g)
+                for u in coeffs:
+                    del residual[u]
+                break
+        if not residual:
+            result = Add(*parts)
+            if _product_terms(result.diff(x)) == expanded:
+                return result
+            return None
+    return None
+
+
+def _continuous_product(expr, x):
+    """Sufficient continuity check on a compact positive real interval."""
+    if expr == x or (not expr.has(x) and expr.is_finite):
+        return True
+    if expr.is_Add or expr.is_Mul:
+        return all(_continuous_product(a, x) for a in expr.args)
+    if expr.is_Pow and expr.exp.is_Rational and expr.exp.is_positive:
+        return ((expr.exp.is_Integer or expr.base.is_real is True)
+                and _continuous_product(expr.base, x))
+    if expr == log(x):
+        return True
+    if isinstance(expr, (sin, cos, exp, atan, asin, acos)):
+        a = expr.args[0]
+        return a.is_real is True and _continuous_product(a, x)
+    return False
+
+
 def heurisch(f, x, rewrite=False, hints=None, mappings=None, retries=3,
              degree_offset=0, unnecessary_permutations=None,
              _try_heurisch=None):
@@ -413,6 +555,11 @@ def heurisch(f, x, rewrite=False, hints=None, mappings=None, retries=3,
 
     if not f.has_free(x):
         return f*x
+
+    if f.is_Add and mappings is None:
+        result = _reverse_product(f, x)
+        if result is not None:
+            return result
 
     if not f.is_Add:
         indep, f = f.as_independent(x)

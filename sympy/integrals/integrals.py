@@ -873,8 +873,24 @@ class Integral(AddWithLimits):
                 if meijerg1 is False and meijerg is True:
                     antideriv = None
                 else:
-                    antideriv = self._eval_integral(
-                        function, xab[0], **eval_kwargs)
+                    # Splitting a sum can destroy the product rule (issue 24025).
+                    antideriv = None
+                    if (heurisch is not False and function.is_Add and
+                            (len(xab) == 1 or (len(xab) == 3 and
+                                all(v.is_positive and v.is_finite for v in xab[1:])))):
+                        from sympy.integrals.heurisch import (
+                            _continuous_product, _reverse_product)
+                        p = _reverse_product(function, xab[0])
+                        if p is not None:
+                            if len(xab) == 1:
+                                antideriv = p
+                            else:
+                                u = Dummy(positive=True)
+                                if _continuous_product(p.xreplace({xab[0]: u}), u):
+                                    antideriv = p
+                    if antideriv is None:
+                        antideriv = self._eval_integral(
+                            function, xab[0], **eval_kwargs)
                     if antideriv is None and meijerg is True:
                         ret = try_meijerg(function, xab)
                         if ret is not None:

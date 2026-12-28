@@ -1,4 +1,5 @@
 from __future__ import annotations
+from unittest.mock import patch
 from sympy.concrete.summations import Sum
 from sympy.core.add import Add
 from sympy.core.function import (Derivative, Function, diff)
@@ -17,7 +18,10 @@ from sympy.logic.boolalg import And
 from sympy.matrices import Matrix
 from sympy.simplify.ratsimp import ratsimp
 from sympy.simplify.simplify import simplify
-from sympy.integrals.heurisch import components, heurisch, heurisch_wrapper
+from sympy.integrals.heurisch import (
+    components, heurisch, heurisch_wrapper,
+    _continuous_product, _product_terms, _reverse_product,
+)
 from sympy.testing.pytest import slow
 from sympy.integrals.integrals import integrate
 from sympy import S
@@ -438,3 +442,47 @@ def test_heurisch_function_products():
 
 def test_nonrational_derivatives():
     assert heurisch(Ci(x)*besselj(0, 2*sqrt(7*x)), x) is None
+
+
+def test_issue_24025_product():
+    t = Symbol('t')
+    e, l = exp(t), log(t)
+    a, c = atan(t*e), acos(e*l)
+    r = sqrt(t*e*l)
+    b, d = t**2*exp(2*t) + 1, sqrt(1 - exp(2*t)*l**2)
+    # Keep the grouping of the original input. Do not generate it by
+    # differentiating the expected answer.
+    expr = (t*exp(2*t)*l/b
+            + (t**2*e*l/b + t*l*a + r*exp(-t)*c/2 - r*l/d)*e
+            + e*l*a + r*c/(2*t) + (t*e*a + r*c/(2*l) - r*e/d)/t)
+    primitive = t*e*l*a + r*c
+    with patch('sympy.integrals.heurisch.itermonomials',
+               side_effect=AssertionError('unexpected monomial generation')):
+        assert heurisch(expr, t) == primitive
+        assert integrate(expr.expand(), t) == primitive
+        # A numeric factor can move into an additive denominator on expand.
+        scaled = -2*t*e*l*a/3 + 3*r*c
+        assert _reverse_product(scaled.diff(t).expand(), t) == scaled
+        for v in (t, Symbol('v', nonnegative=True)):
+            q = Integral(expr.xreplace({t: v}), (v, 1, 5))
+            assert q.doit() == primitive.subs(t, 5)
+    assert _reverse_product(expr + 1, t) is None
+    assert _reverse_product(expr - e*l*a, t) is None
+
+
+def test_reverse_product_checks():
+    a, b = Function('a')(x), Function('b')(x)
+    for p in (a*b, x*a, exp(x)*a, log(x)*sin(x), exp(3*x)*atan(x**3)):
+        assert _reverse_product(p.diff(x), x) == p
+    for k in (2, -3):
+        p = x*exp(k*x)*atan(2*x + 1)
+        assert _reverse_product(p.diff(x).expand(), x) == p
+    assert _product_terms(1/(1 + (x+y+z)**10)) is None
+    assert _reverse_product(a*b.diff(x) - a.diff(x)*b, x) is None
+    assert _reverse_product(exp(x) + x*exp(x) + S(1.0), x) is None
+    assert _product_terms((x + y)*(y + z), limit=3) is None
+    v = Symbol('v', positive=True)
+    assert not _continuous_product(exp(v)/(v-2), v)
+    assert not _continuous_product(log(v-2), v)
+    assert not _continuous_product(atan(1/(v-2)), v)
+    assert _continuous_product(acos(log(v)), v)
